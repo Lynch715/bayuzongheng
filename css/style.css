@@ -271,7 +271,14 @@ canvas.chart{width:100%;height:190px;display:block;background:var(--bg2);border:
   .toast :is(b,span){min-width:0;overflow:hidden;text-overflow:ellipsis}
   .toast b{flex:0 1 auto;max-width:52%}
   #toast .toast span{flex:1;white-space:nowrap;overflow-wrap:normal}
-  #toast .toast-more{min-height:28px}
+  #toast .toast:not(.toast-more){margin-inline-end:70px}
+  #toast .toast-more{
+    align-self:flex-end;justify-content:center;min-width:44px;min-height:44px;
+    width:auto;padding:0 var(--space-2);border:1px solid var(--line-2);font-size:var(--fs-cap)
+  }
+  body.m-full #panelBody{padding-bottom:calc(52px + env(safe-area-inset-bottom))}
+  body.m-map #toast{left:8px}
+
   /* 弹窗 */
   #modal .box,#modal .box.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 20px);padding:16px 14px;border-radius:var(--r-modal)}
   #modal h1{font-size:var(--fs-num)}
@@ -858,7 +865,7 @@ select{
   border-radius:var(--r);background:var(--paper-0);box-shadow:var(--shadow);font-size:var(--fs-body)}
 #coach.min{border:0}
 #coach .ct-head{min-block-size:var(--control-touch)}
-#dateCompact,.date-brand,#bKpiDetail,#kpiDetail{display:none}
+.date-brand,#bKpiDetail,#kpiDetail{display:none}
 
 @media(min-width:761px) and (max-width:1279px){
   body{display:flex;flex-direction:column}
@@ -879,8 +886,7 @@ select{
   #top .datebox{min-width:0}
   #top .topbtns{gap:var(--space-1)}
   #top .topbtns .btn{padding-inline:var(--space-2)}
-  #date{display:none}
-  #dateCompact{display:block;font-size:var(--fs-body)}
+  #date{display:block;font-size:var(--fs-body)}
 }
 
 @media(max-width:760px){
@@ -899,7 +905,7 @@ select{
   #top .kpi :is(span,label){overflow:hidden;text-overflow:ellipsis}
   #top .kpi label{line-height:var(--lh-cap)}
   #top .kpi span{font-size:var(--fs-sm);line-height:var(--lh-sm)}
-  #top .kpi-desktop,#kDeveloped,#date{display:none}
+  #top .kpi-desktop,#kDeveloped{display:none}
   #bKpiDetail{position:absolute;inset:0;display:flex;align-items:center;justify-content:end;
     padding:0 3px;border:0;background:transparent;color:var(--on-dark-2)}
   #bKpiDetail[aria-expanded=true] .ui-icon{transform:rotate(180deg)}
@@ -913,7 +919,7 @@ select{
   #speed{grid-area:2/1/3/-1;display:flex;width:auto;justify-self:start}
   #speed button{width:var(--control-touch);padding:0}
   #top .datebox{grid-area:2/2/3/-1;justify-self:end;align-items:end;min-width:0;pointer-events:none}
-  #dateCompact{display:block;font-size:var(--fs-sm);line-height:var(--lh-sm);letter-spacing:0}
+  #date{display:block;font-size:var(--fs-sm);line-height:var(--lh-sm);letter-spacing:0}
   #panel{border-inline-start:0}
   #panelBody{padding-inline:var(--space-4)}
   #sheetbar{flex:0 0 32px;padding-block:0;touch-action:none;cursor:ns-resize;z-index:2}
@@ -941,4 +947,19 @@ select{
   #top{grid-template-columns:28px minmax(0,1fr) 44px}
   #top .brand>div:last-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .date-brand{display:block;font-size:var(--fs-body);line-height:var(--lh-body);font-weight:700}
+}
+
+/* 正文与表格按正文档显示，角标和辅助说明沿用小字档。 */
+:is(#panelBody,#modalBox,#inspector) :is(p,.hint,.note,.newslist .n,.t td,.t th){font-size:var(--fs-body);line-height:var(--lh-body)}
+
+.stat-copy{display:block;font-size:var(--fs-body);line-height:var(--lh-body)}
+
+.track-choice{min-height:var(--control-touch);width:100%;cursor:pointer}
+.track-choice:has(:disabled){cursor:default}
+.track-choice:has(:focus-visible){outline:2px solid var(--green-900);outline-offset:-2px}
+.track-choice input[type=radio]{flex:none;inline-size:16px;block-size:16px;margin-inline:var(--space-1)}
+
+@media(min-width:1200px){
+  #tabs{overflow-x:visible}
+  #tabs button{flex:1 1 auto;min-inline-size:0;padding-inline:2px}
 }

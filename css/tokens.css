@@ -34,14 +34,14 @@
 
   --serif:"Songti SC","Noto Serif SC","STSong",serif;
   --mono:"Courier New","Songti SC","Noto Serif SC",monospace;
-  --fs-cap:11px;
-  --fs-sm:12px;
+  --fs-cap:12px;
+  --fs-sm:13px;
   --fs-body:14px;
   --fs-h3:15px;
   --fs-h2:17px;
   --fs-h1:20px;
   --fs-num:18px;
-  --lh-cap:16px;
+  --lh-cap:18px;
   --lh-sm:18px;
   --lh-body:22px;
   --lh-h3:22px;
@@ -130,14 +130,14 @@
 }
 @media (min-width:761px) {
   :root {
-    --fs-cap:10px;
-    --fs-sm:11px;
+    --fs-cap:12px;
+    --fs-sm:13px;
     --fs-body:13px;
     --fs-h3:14px;
     --fs-h2:16px;
     --fs-h1:19px;
     --fs-num:17px;
-    --lh-cap:15px;
+    --lh-cap:18px;
     --lh-sm:17px;
     --lh-body:21px;
     --lh-h3:21px;

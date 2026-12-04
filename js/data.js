@@ -8,7 +8,7 @@
 // name, lon, lat, pop(万,1985), growth(年增长), freight(货运指数, 0=自动), region, tag
 const CITY_RAW = []; // 载入重庆数据后填充
 
-// 线路走廊：a-b, 地形系数, 国铁既有线名(1985年已开通则填), 初始最高速度, 是否电气化, 高原
+// 线路走廊：a-b, 地形难度, 国铁既有线名(1985年已开通则填), 初始最高速度, 是否电气化, 高原
 const EDGE_RAW = []; // 载入重庆数据后填充
 
 // 轨道等级（玩家可修建）
@@ -197,7 +197,7 @@ const TRAINS = [
     vmax:160, power:5600, cap:720, price:5800, run:4.5, weight:'—', axle:'动力集中',
     note:'复兴号动力集中动车组，俗称“绿巨人”。车头为复兴型FXD1-J/FXD3-J电力机车，用来替代普速线上的传统机车加客车。',
     art:{style:'emu', body:'#2e7d4f', stripe:'#f2f2f2', window:'#1d2a3a', nose:'round', noseLen:0.9, num:'CR200J'} },
-  // ---------- 本公司自主研发（需在「管理」页完成研发项目） ----------
+  // ---------- 本公司自主研发（需在“管理”页完成研发项目） ----------
   { id:'HXE160', name:'华夏·驰风', en:'HX-E160', country:'中国', flag:'CN', maker:'本公司研究院', year:1996, end:2030, type:'electric', use:'pax', research:'own1',
     vmax:160, power:6400, cap:1500, price:1700, run:10, weight:'126 t', axle:'Co-Co',
     note:'本公司自主研发的交流传动准高速客运电力机车，能耗低、检修周期长。',
@@ -512,7 +512,7 @@ const TRAINS = [
     art:{style:'emu', body:'#d9c9a3', stripe:'#3c4248', window:'#20304a', nose:'long', noseLen:1.2, num:'XF-280'} },
   { id:'XG400', name:'鲲鹏号高速动车组', en:'XG-400', country:'中国', flag:'CN', maker:'青岛四方/长春轨道客车', year:2027, end:2046, type:'emu', use:'pax', future:true, comfort:1.5,
     vmax:400, power:13000, cap:580, price:26000, run:7.5, weight:'—', axle:'动力分散',
-    note:'（虚构车型）运营速度 400 km/h 的新一代高速动车组，需要「高速线·400」才能跑出全速，在 350 线上也比上一代更省电。',
+    note:'（虚构车型）运营速度 400 km/h 的新一代高速动车组，需要“高速线·400”才能跑出全速，在 350 线上也比上一代更省电。',
     desc:'高速动车组头车，极长而低矮的流线车鼻、驾驶室窗嵌在车鼻后部，银白色车体配一道深红色流线腰带，车顶受电弓带大型整流罩，画出头车与第二节车的一部分',
     art:{style:'emu', body:'#eceeee', stripe:'#a8201a', window:'#1e2a38', nose:'duck', noseLen:1.6, num:'XG-400'} },
   { id:'XG400Z', name:'天舟号智能高速动车组', en:'XG-400Z', country:'中国', flag:'CN', maker:'青岛四方/长春轨道客车', year:2044, end:2099, type:'emu', use:'pax', future:true, comfort:1.6,

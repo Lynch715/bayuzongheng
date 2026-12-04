@@ -30,7 +30,7 @@ const Game = (() => {
     for (let k = 0; k < chain.length - 1; k++){
       const a = cityIdx[chain[k]], b = cityIdx[chain[k+1]];
       if (a===undefined || b===undefined) { console.error('edge city missing', e, chain[k], chain[k+1]); continue; }
-      // 六边形地图按沿途格子寻路：里程取格子路径长度，地形系数取沿途格子难度。
+      // 六边形地图按沿途格子寻路：里程取格子路径长度，地形难度取沿途格子难度。
       const hp = typeof HexMap !== 'undefined' ? HexMap.corridor(cities[a], cities[b], { valley: !!e[3] }) : null;
       const terrain = hp ? Math.min(4.2, Math.max(1, hp.factor)) : e[2];
       const d = hp ? hp.km * (1.06 + 0.05 * (terrain - 1)) : hav(cities[a], cities[b]) * (1.16 + Math.max(0, e[2]-1)*0.06);
@@ -136,6 +136,10 @@ const Game = (() => {
   // ---------- 工具 ----------
   function dateOf(day){ const d = new Date(START); d.setDate(d.getDate() + Math.floor(day)); return d; }
   function ym(day){ const d = dateOf(day); return { y:d.getFullYear(), m:d.getMonth()+1, d:d.getDate() }; }
+  function fmtTenThousands(value){ return Number((value / 1e4).toFixed(1)).toLocaleString('en-US'); }
+  function fmtDate({ y, m, d }){
+    return d == null ? `${y}.${String(m).padStart(2,'0')}` : `${y} 年 ${m} 月 ${d} 日`;
+  }
   function localDate(d = new Date()){
     return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   }
@@ -206,8 +210,18 @@ const Game = (() => {
   }
   function clsOfV(v){ return v <= 120 ? 0 : v <= 160 ? 1 : v <= 250 ? 2 : v <= 350 ? 3 : 4; }
   function clsFeeMul(v){ return [1, 1.3, 1.7, 2.2, 2.6][clsOfV(v)]; }
-  const fmtW = yuan => { if (!Number.isFinite(yuan)) return '—'; let w = yuan/10000; const a = Math.abs(w); if (a < 0.05) w = 0;
-    if (a >= 10000) return (w/10000).toFixed(2) + ' 亿'; if (a >= 100) return Math.round(w).toLocaleString('zh-CN') + ' 万'; return w.toFixed(1) + ' 万'; };
+  function fmtMoney(yuan, unit = 'auto'){
+    if (!Number.isFinite(yuan)) return '—';
+    if (yuan === 0) return '0';
+    const abs = Math.abs(yuan);
+    const sign = yuan < 0 ? '−' : '';
+    if (unit === '元') return sign + abs.toLocaleString('zh-CN', { maximumFractionDigits:2 }) + ' 元';
+    const large = abs >= 1e8;
+    const amount = abs / (large ? 1e8 : 1e4);
+    const digits = large ? 2 : amount >= 100 ? 0 : amount >= 0.1 ? 1 : 4;
+    return sign + amount.toLocaleString('zh-CN', { minimumFractionDigits:large ? 2 : 0, maximumFractionDigits:digits })
+      + (large ? ' 亿元' : ' 万元');
+  }
 
   let S = null; // 游戏状态
 
@@ -225,12 +239,12 @@ const Game = (() => {
     };
     edges.forEach(e => { if (e.line) S.tracks.push({ id:S.nid++, e:e.i, owner:'S', v:e.v0, elec:!!e.elec0, status:'ok', line:e.line, cost:0, built:0 }); });
     applyPolicies(true);
-    log('公司成立', `${S.company} 获得首批铁路经营许可，注册资本 1.5 亿元。`, 'info');
+    log('公司成立', `${S.company} 获得首批铁路经营许可，注册资本 ${fmtMoney(S.cash)}。`, 'info');
     recompute();
     return S;
   }
   function blankMonth(){ return { pairs:{}, local:{}, hubFreight:emptyHubFreight(), blockTrain:0, blockTrainCost:0, fin:{}, staff:0, staffPaid:0, rd:0, biz:0, rent:0, subsidy:0, contract:0, ovhCost:0, cargo:{}, pax:0, freight:0, run:0, fees:0, feeIn:0, maint:0, trackMaint:0, interest:0, build:0, buy:0, sell:0, trips:0, paxN:0, tons:0 }; }
-  function log(title, text, kind){ const t = ym(S.day); S.news.unshift({ date:`${t.y}.${String(t.m).padStart(2,'0')}`, title, text, kind:kind||'info' }); if (S.news.length > 120) S.news.pop(); }
+  function log(title, text, kind){ const t = ym(S.day); S.news.unshift({ date:fmtDate({ y:t.y, m:t.m }), title, text, kind:kind||'info' }); if (S.news.length > 120) S.news.pop(); }
 
   // ---------- 政策 ----------
   let pendingPopups = [];
@@ -359,7 +373,7 @@ const Game = (() => {
     S.cash -= q.cost; S.month.build += q.cost;
     const s = cur || (S.stations[ci] = { lv:0, cost:0, built:S.day });
     s.cost += q.cost; s.pend = { lv, done: S.day + q.months*30 };
-    log(cur && cur.lv ? '车站扩建' : '开设车站', cur && cur.lv ? `${cities[ci].name}站扩建为「${STATION_LEVELS[lv].name}」，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。` : `${cities[ci].name}站已开工，拟建为「${STATION_LEVELS[lv].name}」，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。`, 'info');
+    log(cur && cur.lv ? '车站扩建' : '开设车站', cur && cur.lv ? `${cities[ci].name}站扩建为“${STATION_LEVELS[lv].name}”，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。` : `${cities[ci].name}站已开工，拟建为“${STATION_LEVELS[lv].name}”，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。`, 'info');
     return { ok:true };
   }
   function stationValue(s){ const age = (S.day - (s.built||0))/365; return (s.cost||0) * Math.pow(0.97, age); }
@@ -394,7 +408,7 @@ const Game = (() => {
       if (!tr) {
         const any = S.tracks.some(x => x.e===e.i && x.status==='ok');
         let why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 无可用轨道`;
-        if (blocked[e.i]) why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 因「${blocked[e.i]}」中断`;
+        if (blocked[e.i]) why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 因“${blocked[e.i]}”中断`;
         if (any && (model.type==='electric'||model.type==='emu')) why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 未电气化`;
         if (any && model.use === 'freight' && !S.tracks.some(x => x.e === e.i && x.status === 'ok' && !isHighSpeed(x.v))) why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 只有高速客运专线，请在建设页补建客货共用线`;
         if (any && e.plateau && !model.plateau) why = `${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 为特殊区段，车型不适用`;
@@ -639,7 +653,7 @@ const Game = (() => {
       const st = e.plan.st; r.stops.forEach((c,k) => { if (st[k]) { lit[c] = true; trips[c] = (trips[c]||0) + e.plan.trips * (e.plan.vavg > 180 ? 1.8 : 1); } }); });
     S.cityTrips = trips;
     S.lit = lit;
-    Object.keys(lit).forEach(c => { if (!S.litEver[c]) { S.litEver[c] = ym(S.day).y; if (S.day > 0) log('车站开行 · ' + cities[c].name, `${cities[c].name} 开通 ${S.company} 列车服务。`, 'good'); } });
+    Object.keys(lit).forEach(c => { if (!S.litEver[c]) { S.litEver[c] = ym(S.day).y; if (S.day > 0) log('车站开行 · ' + cities[c].name, `${S.company}在${cities[c].name}开通列车服务。`, 'good'); } });
   }
 
   // ---------- 主循环 ----------
@@ -809,7 +823,7 @@ const Game = (() => {
     const d = districtById[id];
     if (!d || stationLv(d.city) < 1 || !districtTrackStatus(d)) return { ok:false, msg:'先开通区县车站和轨道' };
     const ledger = (S.districts[id] ||= { months:0, goods:0, loss:0, visits:0, shuttle:false });
-    if (ledger.shuttle) return { ok:false, msg:'已设站景接驳' };
+    if (ledger.shuttle) return { ok:false, msg:'已设景区接驳' };
     const cost = shuttleQuote(d);
     if (S.cash < cost) return { ok:false, msg:'现金不足' };
     S.cash -= cost;
@@ -822,7 +836,7 @@ const Game = (() => {
   function tourPassQuote(d) { return Math.round(shuttleQuote(d) * 1.8); }
   function buyTourPass(id) {
     const d = districtById[id], ledger = S.districts[id];
-    if (!d || !ledger?.shuttle) return { ok:false, msg:'先开通站景接驳' };
+    if (!d || !ledger?.shuttle) return { ok:false, msg:'先开通景区接驳' };
     if (ledger.tourPass) return { ok:false, msg:'已签旅游合作套票' };
     const cost = tourPassQuote(d);
     if (S.cash < cost) return { ok:false, msg:'现金不足' };
@@ -899,9 +913,9 @@ const Game = (() => {
       if (tr.upg && S.day >= tr.upg.done) { tr.v = tr.upg.v; tr.elec = tr.upg.elec; tr.upg = null; changed = true; const e = edges[tr.e]; log('改造完成', `${cities[e.a].name}—${cities[e.b].name} 升级为 ${tr.v} km/h${tr.elec?'（电气化）':''}。`, 'good'); }
     });
     if (signalWorks()) changed = true;
-    Object.keys(S.stations).forEach(c => { const s = S.stations[c]; if (s.pend && S.day >= s.pend.done){ s.lv = s.pend.lv; s.pend = null; changed = true; log('车站启用', `${cities[c].name}站「${STATION_LEVELS[s.lv].name}」投入使用。`, 'good'); } });
+    Object.keys(S.stations).forEach(c => { const s = S.stations[c]; if (s.pend && S.day >= s.pend.done){ s.lv = s.pend.lv; s.pend = null; changed = true; log('车站启用', `${cities[c].name}站“${STATION_LEVELS[s.lv].name}”投入使用。`, 'good'); } });
     S.trains.forEach(t => { if ((t.status === 'overhaul' || t.status === 'repair') && S.day >= t.ovhDone) { if (t.status === 'overhaul') { t.ovh = S.day; log('大修完成', `${t.name} 大修出厂，恢复如新。`, 'good'); } t.status = t.route ? 'run' : 'idle'; t.phase = 0; changed = true; } });
-    S.trains.forEach(t => { if (t.status === 'delivery' && S.day >= t.arrive) { t.status = t.route ? 'run' : 'idle'; t.phase = 0; changed = true; log('车辆交付', `${trainById[t.model].name}（${t.name}）已交付。`, 'info'); } });
+    S.trains.forEach(t => { if (t.status === 'delivery' && S.day >= t.arrive) { t.status = t.route ? 'run' : 'idle'; t.phase = 0; changed = true; log('车辆交付', `${trainById[t.model].name.replace(/（(?:客|货|混)）$/, '')} ${t.name} 已交付。`, 'info'); } });
     depotsOf().forEach(d => { if (d.pend && S.day >= d.pend.done) { d.lv = d.pend.lv; d.pend = null; changed = true; log('机务段启用', `${cities[d.ci].name}${DEPOT_LV[d.lv].name}建成，半径 ${DEPOT_LV[d.lv].radius} 公里内的本公司列车就近检修。`, 'good'); } });
     if (changed) recompute();
   }
@@ -958,7 +972,7 @@ const Game = (() => {
     let autoLoan = 0;
     if (S.cash < 0) {
       const need = Math.ceil(-S.cash / 1e6) * 1e6, room = Math.max(0, creditLimit() - S.debt), amt = Math.min(need, Math.floor(room / 1e6) * 1e6);
-      if (amt > 0) { autoLoan = amt; S.debt += amt; S.cash += amt; m.fin.loanIn = (m.fin.loanIn || 0) + amt; log('自动贷款', `现金不足，自动向银行借款 ${fmtW(amt)}元。`, 'warn'); }
+      if (amt > 0) { autoLoan = amt; S.debt += amt; S.cash += amt; m.fin.loanIn = (m.fin.loanIn || 0) + amt; log('自动贷款', `现金不足，自动向银行借款 ${fmtMoney(amt)}。`, 'warn'); }
       if (S.cash < 0) { S.negMonths++; log('资金预警', `公司现金为负且授信额度已用尽（第 ${S.negMonths}/3 个月）。请出售资产或削减开支！`, 'bad'); if (S.negMonths >= 3) { S.over = true; pendingPopups.push({ type:'over' }); } }
       else S.negMonths = 0;
     } else S.negMonths = 0;
@@ -1021,7 +1035,7 @@ const Game = (() => {
       if (tr > 0) S.boost[c.i] = Math.min(0.5, (S.boost[c.i]||0) + 0.0008 * Math.min(1.5, tr / 120) * (c.tier > 1 ? 1.3 : 1));
       const lv = cityLevel(popOf(c, y)); const old = S.cityLv[c.i];
       if (old === undefined) S.cityLv[c.i] = lv;
-      else if (lv > old){ S.cityLv[c.i] = lv; if (tr > 0) log('区县发展 · ' + c.name, `${c.name} 城区人口达到 ${Math.round(popOf(c,y))} 万，升级为「${CITY_LEVELS[lv][1]}」。铁路带来的人流物流功不可没。`, 'good'); }
+      else if (lv > old){ S.cityLv[c.i] = lv; if (tr > 0) log('区县发展 · ' + c.name, `${c.name} 城区人口达到 ${Math.round(popOf(c,y))} 万，升级为“${CITY_LEVELS[lv][1]}”。铁路带来的人流物流功不可没。`, 'good'); }
     });
   }
   function logEvents(){
@@ -1054,7 +1068,7 @@ const Game = (() => {
     rep.cashPreDiv = S.cash; rep.div = payDividend(rep.net); rep.cash = S.cash; rep.frFee = sum('frFee');
     const fin = {}; H.forEach(h => Object.entries(h.fin || {}).forEach(([k, v]) => fin[k] = (fin[k] || 0) + v)); Object.entries(S.month.fin || {}).forEach(([k, v]) => fin[k] = (fin[k] || 0) + v); rep.fin = fin;
     S.reports = S.reports || []; S.reports.push(rep); compactAnnualReports(S);
-    log(`${y} 年度报告`, `全年营收 ${fmtW(rep.rev)}元，净利润 ${fmtW(rep.net)}元，客运 ${(rep.paxN/1e4).toFixed(0)} 万人次，货运 ${(rep.tons/1e4).toFixed(0)} 万吨。`, 'info');
+    log(`${y} 年度报告`, `全年营收 ${fmtMoney(rep.rev)}，净利润 ${fmtMoney(rep.net)}，客运 ${(rep.paxN/1e4).toFixed(0)} 万人次，货运 ${(rep.tons/1e4).toFixed(0)} 万吨。`, 'info');
     pendingPopups.push({ type:'report', rep });
   }
   function trackFeeIncome(y){
@@ -1159,7 +1173,7 @@ const Game = (() => {
     const r = buyers[Math.floor(Math.random() * buyers.length)];
     const price = Math.round(val * (0.95 + Math.random() * 0.25) / 1e4) * 1e4;
     S.usedOffers.push({ id:S.nid++, tid:t.id, rid:r.id, price, expire:S.day + 60 });
-    log('同业求购 · ' + rivalDef(r.id).name, `${rivalDef(r.id).name}希望以 ${fmtW(price)}元收购你的 ${t.name}（${trainById[t.model].name}），比二手市场多 ${fmtW(Math.max(0, price - sellQuote(t)))}元。60 天内有效，可在「车队」页处理。`, 'rival'); }
+    log('同业求购 · ' + rivalDef(r.id).name, `${rivalDef(r.id).name}希望以 ${fmtMoney(price)}收购你的 ${t.name}（${trainById[t.model].name}），比二手市场多 ${fmtMoney(Math.max(0, price - sellQuote(t)))}。60 天内有效，可在“车队”页处理。`, 'rival'); }
   function acceptUsed(id){ const o = (S.usedOffers || []).find(x => x.id === id); if (!o) return { ok:false, msg:'报价已失效' };
     const i = S.trains.findIndex(t => t.id === o.tid); const r = S.rivals.find(x => x.id === o.rid);
     const drop = msg => { S.usedOffers = S.usedOffers.filter(x => x !== o); return { ok:false, msg }; };
@@ -1167,17 +1181,17 @@ const Game = (() => {
     if (o.expire <= S.day) return drop('报价已过期');
     if (r.cash < o.price) return drop(`${rivalDef(r.id).name}资金不足，已撤回报价`);
     const t = S.trains[i]; S.cash += o.price; S.month.sell += o.price; r.cash -= o.price; S.trains.splice(i, 1); S.usedOffers = S.usedOffers.filter(x => x !== o);
-    log('出售给同业', `${t.name} 以 ${fmtW(o.price)}元转让给${rivalDef(o.rid).name}。`, 'info'); recompute(); return { ok:true, price:o.price }; }
+    log('出售给同业', `${t.name} 以 ${fmtMoney(o.price)}转让给${rivalDef(o.rid).name}。`, 'info'); recompute(); return { ok:true, price:o.price }; }
   function declineUsed(id){ S.usedOffers = (S.usedOffers || []).filter(x => x.id !== id); }
   function newYearModels(y){ const nw = TRAINS.filter(m => !m.hidden && m.year === y && !m.research && !m.own).map(m => m.id);
     const ownIds = new Set(S.trains.map(t => t.model)); const ended = TRAINS.filter(m => m.end === y - 1 && ownIds.has(m.id)).map(m => m.id);
     const obs = TRAINS.filter(m => m.end + 8 === y - 1 && ownIds.has(m.id)).map(m => m.id);
-    if (nw.length) log('新车上市', `${y} 年新车型上市：${nw.map(id => trainById[id].name).join('、')}。可在「购车」页查看。`, 'info');
+    if (nw.length) log('新车上市', `${y} 年新车型上市：${nw.map(id => trainById[id].name).join('、')}。可在“购车”页查看。`, 'info');
     if (nw.length || ended.length || obs.length) pendingPopups.push({ type:'newModels', y, nw, ended, obs }); }
   // —— 换代保证：同级别接班车型 ——
   function succClass(m){ const tr = (m.type === 'steam' || m.type === 'diesel') ? 'd' : m.type === 'electric' ? 'e' : 'u';
     if (tr === 'u') return 'emu-' + (m.vmax <= 200 ? 'L' : m.vmax < 300 ? 'M' : 'H'); return m.use + '-' + tr; }
-  const CLASS_NAME = { 'pax-d':'客运内燃/氢能机车', 'freight-d':'货运内燃/氢能机车', 'pax-e':'客运电力机车', 'freight-e':'货运电力机车', 'emu-L':'城际动车组（≤200 km/h）', 'emu-M':'250 级动车组', 'emu-H':'300 级以上高速动车组' };
+  const CLASS_NAME = { 'pax-d':'客运内燃/氢能机车', 'freight-d':'货运内燃/氢能机车', 'pax-e':'客运电力机车', 'freight-e':'货运电力机车', 'emu-L':'城际动车组（≤ 200 km/h）', 'emu-M':'250 级动车组', 'emu-H':'300 级以上高速动车组' };
   const FAR_END = 2090;   // end ≥ 2090 视为“长期在产”
   function buyable(m){ return !m.hidden && (!m.research || !!(S && S.rd && S.rd.done && S.rd.done[m.research])); }
   function endingSoon(m, y){ y = y || ym(S.day).y; return m.end < FAR_END && y >= m.year && y <= m.end && m.end - y <= 2; }
@@ -1239,7 +1253,7 @@ const Game = (() => {
     const t = { id:S.nid++, model:m.id, name:nextTrainName(m), route:routeId || null, status:'delivery', arrive:S.day + 15, bought:S.day - o.age * 365, ovh:S.day - o.so * 365,
       price:o.price / Math.pow(0.93, o.age), year:ym(S.day).y, phase:0, dir:0, cars:(o.cars || []).filter(x => carById[x.id]).map(x => ({ id:x.id, n:x.n })), used:true };
     S.trains.push(t); S.usedMarket = S.usedMarket.filter(x => x !== o);
-    log('购入二手车', `从${sellerName(o.seller)}购入 ${m.name}（车龄 ${o.age} 年），${fmtW(o.price)}元，约 15 天后交付。`, 'info');
+    log('购入二手车', `从${sellerName(o.seller)}购入 ${m.name}（车龄 ${o.age} 年），${fmtMoney(o.price)}，约 15 天后交付。`, 'info');
     recompute(); return { ok:true, train:t }; }
 
   // —— 自主设计：用研发点打造本公司车型 ——
@@ -1281,12 +1295,12 @@ const Game = (() => {
     const art = Object.assign({}, base.art || {}, { num:en });
     const d = { id, name, en, country:'中国', flag:'CN', maker:S.company + '（自主设计）', year:y, end:2099, type:p.type, use:p.use, design:true, research:key, platform:p.id, img:p.img,
       vmax:q.vmax, power:q.power, cap:q.cap, price:q.price, run:q.run, weight:base.weight || '—', axle:base.axle || '—', rdPts:q.pts, baseId:base.id, spec:{ sp:q.sp, cap:q.cp, eco:q.ec },
-      note:`本公司在「${base.name}」基础上自主设计的${p.name.replace('平台', '')}${q.T ? `（${[q.sp ? '提速 ' + q.sp * 10 + '%' : '', q.cp ? (p.use === 'freight' ? '牵引' : '载客') + ' +' + q.cp * 10 + '%' : '', q.ec ? '能耗 −' + q.ec * 10 + '%' : ''].filter(Boolean).join('，')}）` : ''}。`, art };
+      note:`本公司在“${base.name}”基础上自主设计的${p.name.replace('平台', '')}${q.T ? `（${[q.sp ? '提速 ' + q.sp * 10 + '%' : '', q.cp ? (p.use === 'freight' ? '牵引' : '载客') + ' +' + q.cp * 10 + '%' : '', q.ec ? '能耗 −' + q.ec * 10 + '%' : ''].filter(Boolean).join('，')}）` : ''}。`, art };
     if (base.comfort || isUnit(base)) d.comfort = Math.round(((base.comfort || (base.year >= 1995 ? 1.3 : 1.15)) + 0.05 * q.cp) * 100) / 100;
     if (base.tilt) d.tilt = true; if (base.plateau) d.plateau = true; if (base.fuel) d.fuel = base.fuel;
     rd.designs.push(d); registerDesigns(S);
     if (!rd.cur) startProject(key);
-    log('自主设计立项', `「${name}」（${en}）设计方案立项，需要 ${q.pts} 研发点。`, 'info');
+    log('自主设计立项', `“${name}”（${en}）设计方案立项，需要 ${q.pts} 研发点。`, 'info');
     return { ok:true, model:d }; }
   function cancelDesign(key){ const rd = rdState(); const d = (rd.designs || []).find(x => x.research === key); if (!d || rd.done[key]) return { ok:false, msg:'无法撤销' };
     rd.designs = rd.designs.filter(x => x !== d); if (rd.cur === key) { rd.cur = null; rd.pts = 0; } if (rd.prog) delete rd.prog[key]; registerDesigns(S); return { ok:true }; }
@@ -1332,7 +1346,7 @@ const Game = (() => {
     S.cash -= q.cost; S.month.build += q.cost;
     S.tracks.push({ id:S.nid++, e:eid, owner:'P', v:q.v, elec:q.elec, status:'build', done:S.day + q.months*30, cost:q.cost, built:S.day });
     { const j = (S.jv || []).find(o => o.gi === e.grp); if (j) j.paid = (j.paid || 0) + q.gross * j.sub; }
-    log('开工建设', `${cities[e.a].name}—${cities[e.b].name} ${e.dist} km，${TRACK_CLASSES[cls].name}，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。`, 'info');
+    log('开工建设', `${cities[e.a].name}—${cities[e.b].name} ${e.dist} km，${TRACK_CLASSES[cls].name}，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。`, 'info');
     recompute();
     return { ok:true };
   }
@@ -1354,7 +1368,7 @@ const Game = (() => {
     q.segs.forEach(i => { const c = buildQuote(edges[i], cls, elec).cost; S.tracks.push({ id:S.nid++, e:i, owner:'P', v:q.v, elec:!!elec, status:'build', done:S.day + q.months*30, cost:c, built:S.day }); });
     S.cash -= q.cost; S.month.build += q.cost;
     const g = groups[gi];
-    log('开工建设', `${cities[g.a].name}—${cities[g.b].name} 整段 ${q.km} km（${q.segs.length} 个区段），${TRACK_CLASSES[cls].name}，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。`, 'info');
+    log('开工建设', `${cities[g.a].name}—${cities[g.b].name} 整段 ${q.km} km（${q.segs.length} 个区段），${TRACK_CLASSES[cls].name}，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。`, 'info');
     recompute(); return { ok:true };
   }
   function upgradeQuote(tr, cls, elec){
@@ -1402,6 +1416,10 @@ const Game = (() => {
     const msg = count > quota ? `本年度进口额度还剩 ${quota} 列` : S.cash < total ? '现金不足' : '';
     return { ok:!msg, msg, unit, total, imported, quota, days:imported ? 75 : 30 };
   }
+  function trainNoticeName(model){
+    const bare = model.name.replace(/（(?:客|货|混)）$/, '');
+    return bare === model.name ? bare : bare + (model.use === 'pax' ? '客运机车' : model.use === 'freight' ? '货运机车' : '客货两用机车');
+  }
   function buyTrains(id, { routeId = null, count = 1 } = {}){
     const q = quoteTrainOrder(id,{ routeId,count });
     if (!q.ok) return q;
@@ -1416,8 +1434,9 @@ const Game = (() => {
       trains.push(train);
       S.trains.push(train);
     }
-    const amount = count === 1 ? `价格 ${fmtW(q.total)}元` : `${count} 列，合计 ${fmtW(q.total)}元`;
-    log('采购车辆', `订购 ${model.name}，${amount}${q.imported?'（含关税）':''}，预计 ${q.days} 天后交付。`, 'info');
+    const quantity = `${count} ${isUnit(model) ? '列' : '台'}`;
+    const amount = count === 1 ? '价格' : '合计';
+    log('采购车辆', `订购${trainNoticeName(model)} ${quantity}，${amount} ${fmtMoney(q.total)}${q.imported?'（含关税）':''}，预计 ${q.days} 天后交付。`, 'info');
     recompute();
     return { ok:true, train:trains[0], trains, total:q.total, days:q.days };
   }
@@ -1451,7 +1470,7 @@ const Game = (() => {
     S.cash += q.total;
     S.month.sell += q.total;
     const detail = count === 1 ? q.entries[0].train.name : `${count} 列车`;
-    log('出售车辆', `${detail} 售出，回收 ${fmtW(q.total)}元。`, 'info');
+    log('出售车辆', `${detail} 售出，回收 ${fmtMoney(q.total)}。`, 'info');
     recompute();
     return { ok:true, total:q.total, count };
   }
@@ -1535,10 +1554,10 @@ const Game = (() => {
     const q = signalQuote(trId, lv); if (!q.ok) return { ok:false, msg: lv <= sigOf(tr) ? '已达到该等级' : `${SIGNALS[lv].name} ${SIGNALS[lv].from} 年起可用` };
     if (S.cash < q.cost) return { ok:false, msg:'现金不足' };
     S.cash -= q.cost; S.month.build += q.cost; tr.cost = (tr.cost || 0) + q.cost; tr.sigUpg = { lv, done:S.day + q.months * 30 };
-    const e = edges[tr.e]; log('信号改造', `${cities[e.a].name}—${cities[e.b].name} 开始改造为「${SIGNALS[lv].name}」，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。`, 'info');
+    const e = edges[tr.e]; log('信号改造', `${cities[e.a].name}—${cities[e.b].name} 开始改造为“${SIGNALS[lv].name}”，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。`, 'info');
     return { ok:true };
   }
-  function signalWorks(){ let ch = false; S.tracks.forEach(tr => { if (tr.sigUpg && S.day >= tr.sigUpg.done) { tr.sig = tr.sigUpg.lv; tr.sigUpg = null; ch = true; const e = edges[tr.e]; log('信号开通', `${cities[e.a].name}—${cities[e.b].name} 「${SIGNALS[tr.sig].name}」投入使用，通过能力提升。`, 'good'); } }); return ch; }
+  function signalWorks(){ let ch = false; S.tracks.forEach(tr => { if (tr.sigUpg && S.day >= tr.sigUpg.done) { tr.sig = tr.sigUpg.lv; tr.sigUpg = null; ch = true; const e = edges[tr.e]; log('信号开通', `${cities[e.a].name}—${cities[e.b].name} “${SIGNALS[tr.sig].name}”投入使用，通过能力提升。`, 'good'); } }); return ch; }
 
   // ---------- 服务与满意度 ----------
   const SVC = [{ name:'简朴', fare:0.95, cost:0.95, sat:-8, desc:'不设餐车，乘务从简' }, { name:'标准', fare:1, cost:1, sat:0, desc:'常规乘务与供餐' }, { name:'优质', fare:1.08, cost:1.12, sat:10, desc:'餐车、卧具更新、列车员增配' }];
@@ -1579,7 +1598,7 @@ const Game = (() => {
         t.status = 'repair'; t.ovhDone = S.day + 45;
         const r = S.routes.find(x => x.id === t.route); if (r) r.acc = (r.acc || 0) + 30;
         addRep(-Math.max(1, 4 * Math.min(1, 40 / S.trains.length)), `${t.name} 发生行车事故`);
-        log('行车事故', `${t.name}（${trainById[t.model].name}）在${r ? r.name : ''}发生行车事故，所幸无人员伤亡。损失 ${fmtW(c)}元，停运 45 天，线路口碑受挫。信号落后、车况老旧、线路超负荷都会增加事故风险。`, 'bad');
+        log('行车事故', `${t.name}（${trainById[t.model].name}）在${r ? r.name : ''}发生行车事故，所幸无人员伤亡。损失 ${fmtMoney(c)}，停运 45 天，线路口碑受挫。信号落后、车况老旧、线路超负荷都会增加事故风险。`, 'bad');
         pendingPopups.push({ type:'accident', name:t.name, route: r ? r.name : '', cost:c });
       }
     });
@@ -1603,7 +1622,7 @@ const Game = (() => {
     return { cost, why }; }
   function buildShop(ci, lv){ const q = shopQuote(ci, lv); if (!q) return { ok:false, msg:'无效' }; if (q.why) return { ok:false, msg:q.why }; if (S.cash < q.cost) return { ok:false, msg:'现金不足' };
     S.biz = S.biz || {}; S.biz[ci] = lv; S.cash -= q.cost; S.month.build += q.cost; S.bizCost = S.bizCost || {}; S.bizCost[ci] = (S.bizCost[ci] || 0) + q.cost;
-    log('车站商业', `${cities[ci].name}站开设「${SHOP_LV[lv].name}」，投资 ${fmtW(q.cost)}元。`, 'info'); return { ok:true }; }
+    log('车站商业', `${cities[ci].name}站开设“${SHOP_LV[lv].name}”，投资 ${fmtMoney(q.cost)}。`, 'info'); return { ok:true }; }
   function shopIncome(ci, y){ const lv = shopLv(ci); if (!lv || !S.lit[ci]) return 0; const L = SHOP_LV[lv];
     const pax = cityPax[ci] || 0; const pop = popOf(cities[ci], y);
     const tourBonus = S.districts[districtByCity[ci]?.id]?.tourPass ? 1.2 : 1;
@@ -1621,12 +1640,12 @@ const Game = (() => {
     S.land = S.land || {}; const L = S.land[ci] || { n:0, cost:0 }; if (L.n >= 5) return { ok:false, msg:'该站已购满 5 块' };
     const p = landPrice(ci) * 1.03; if (S.cash < p) return { ok:false, msg:'现金不足' };
     S.cash -= p; S.month.build += p; L.n++; L.cost += p; S.land[ci] = L;
-    log('购置土地', `在${cities[ci].name}站前购入一块土地使用权，价格 ${fmtW(p)}元。通车和区县发展会让地价上涨。`, 'info'); return { ok:true, cost:p }; }
+    log('购置土地', `在${cities[ci].name}站前购入一块土地使用权，价格 ${fmtMoney(p)}。通车和区县发展会让地价上涨。`, 'info'); return { ok:true, cost:p }; }
   const sellLandQuote = ci => S.land?.[ci]?.n ? landPrice(ci) * 0.95 : 0;
   function sellLand(ci){ const L = S.land && S.land[ci]; if (!L || !L.n) return { ok:false, msg:'没有土地' };
     const p = sellLandQuote(ci); const avg = L.cost / L.n; S.cash += p; S.month.sell += p; L.cost -= avg; L.n--;
     S.landGain = (S.landGain || 0) + (p - avg);
-    log('出售土地', `出售${cities[ci].name}站前土地一块，收入 ${fmtW(p)}元（${p >= avg ? '增值' : '亏损'} ${fmtW(Math.abs(p - avg))}元）。`, p >= avg ? 'good' : 'warn'); return { ok:true, gain:p - avg }; }
+    log('出售土地', `出售${cities[ci].name}站前土地一块，收入 ${fmtMoney(p)}（${p >= avg ? '增值' : '亏损'} ${fmtMoney(Math.abs(p - avg))}）。`, p >= avg ? 'good' : 'warn'); return { ok:true, gain:p - avg }; }
   function landValue(){ return Object.entries(S.land || {}).reduce((a, [c, L]) => a + L.n * landPrice(+c), 0); }
   function landRent(y){ return Object.entries(S.land || {}).reduce((a, [c, L]) => a + L.n * landPrice(+c) * 0.0028 * (S.lit[c] ? 1.3 : 1), 0); }
 
@@ -1646,7 +1665,7 @@ const Game = (() => {
     // 3) 公益慢车：西部或山区补贴
     if (y >= 1990 && Math.random() < 0.6) { const c = cities.filter(c => c.lon < 112 && !c.abroad && S.lit[c.i]); if (c.length) { const h = c[Math.floor(Math.random() * c.length)]; out.push({ id:S.nid++, kind:'slow', ci:h.i, rate: 9 + Math.round(Math.random() * 6), expire:S.day + 180 }); } }
     S.locals = S.locals.concat(out).slice(-6);
-    if (out.length) log('地方政府', `收到 ${out.length} 份地方政府合作提议，请在「合同」页查看。`, 'info');
+    if (out.length) log('地方政府', `收到 ${out.length} 份地方政府合作提议，请在“合同”页查看。`, 'info');
   }
   function acceptLocal(id){
     const i = (S.locals || []).findIndex(o => o.id === id); if (i < 0) return { ok:false, msg:'提议已失效' };
@@ -1655,7 +1674,7 @@ const Game = (() => {
     if (o.kind === 'jv') { S.jv = S.jv || []; S.jv.push({ gi:o.gi, sub:o.sub, host:o.host, need:o.need, since:null, warned:0, until:S.day + 3 * 365 });
       const g = groups[o.gi]; log('合资建线', `与${cities[o.host].name}市政府签订合资协议：${cities[g.a].name}—${cities[g.b].name} 修建时地方出资 ${Math.round(o.sub*100)}%。通车后 12 个月内需开行客车。`, 'good'); }
     if (o.kind === 'station') { S.stSub = S.stSub || {}; S.stSub[o.ci] = o.sub; log('设站补贴', `${cities[o.ci].name}地方承担新建车站 ${Math.round(o.sub*100)}% 的费用。`, 'good'); }
-    if (o.kind === 'slow') { S.slowSub = S.slowSub || {}; S.slowSub[o.ci] = o.rate; log('公益慢车', `${cities[o.ci].name}所在地区对经停当地的公益慢车按每列·公里 ${o.rate} 元补贴。`, 'good'); }
+    if (o.kind === 'slow') { S.slowSub = S.slowSub || {}; S.slowSub[o.ci] = o.rate; log('公益慢车', `${cities[o.ci].name}所在地区对经停当地的公益慢车按每列·公里 ${fmtMoney(o.rate, '元')}补贴。`, 'good'); }
     addRep(1); recompute(); return { ok:true };
   }
   function declineLocal(id){ S.locals = (S.locals || []).filter(o => o.id !== id); }
@@ -1695,7 +1714,7 @@ const Game = (() => {
       if (!built) return; if (j.since === null) j.since = S.day;
       const run = (S.lastRun && S.lastRun.paxE) || {}; const used = g.edges.some(ei => run[ei]);  // 上月确有客车实际驶过合资线
       if (used) { S.jv = S.jv.filter(x => x !== j); addRep(3, `${cities[g.a].name}—${cities[g.b].name} 合资线开通客车，地方政府十分满意`); return; }
-      if (S.day - j.since > 365) { const refund = (j.paid || 0); S.cash -= refund; S.month.jvRefund = (S.month.jvRefund || 0) + refund; S.jv = S.jv.filter(x => x !== j); addRep(-6, `${cities[g.a].name}—${cities[g.b].name} 合资线通车一年未开客车，被要求退还地方出资 ${fmtW(refund)}元`); }
+      if (S.day - j.since > 365) { const refund = (j.paid || 0); S.cash -= refund; S.month.jvRefund = (S.month.jvRefund || 0) + refund; S.jv = S.jv.filter(x => x !== j); addRep(-6, `${cities[g.a].name}—${cities[g.b].name} 合资线通车一年未开客车，被要求退还地方出资 ${fmtMoney(refund)}`); }
     });
   }
 
@@ -1729,10 +1748,10 @@ const Game = (() => {
     S.cash -= sign; S.month.staff = (S.month.staff || 0) + sign; S.month.staffPaid = (S.month.staffPaid || 0) + sign;
     S.execs[c.role] = { name:c.name, lv:c.lv, bg:c.bg, since:S.day };
     S.cands = S.cands.filter(x => x !== c);
-    log('聘任高管', `聘请${c.name}（${c.bg}）出任${ROLES[c.role].name}，签约金 ${fmtW(sign)}元${old ? `，原${ROLES[c.role].name}${old.name}离任` : ''}。`, 'good');
+    log('聘任高管', `聘请${c.name}（${c.bg}）出任${ROLES[c.role].name}，签约金 ${fmtMoney(sign)}${old ? `，原${ROLES[c.role].name}${old.name}离任` : ''}。`, 'good');
     recompute(); return { ok:true };
   }
-  function fireExec(role){ const e = S.execs && S.execs[role]; if (!e) return; const y = ym(S.day).y; const pay = execSalary(e.lv, y) * 0.25; S.cash -= pay; S.month.staff = (S.month.staff || 0) + pay; S.month.staffPaid = (S.month.staffPaid || 0) + pay; delete S.execs[role]; log('高管离任', `${ROLES[role].name}${e.name}离任，支付补偿 ${fmtW(pay)}元。`, 'info'); recompute(); }
+  function fireExec(role){ const e = S.execs && S.execs[role]; if (!e) return; const y = ym(S.day).y; const pay = execSalary(e.lv, y) * 0.25; S.cash -= pay; S.month.staff = (S.month.staff || 0) + pay; S.month.staffPaid = (S.month.staffPaid || 0) + pay; delete S.execs[role]; log('高管离任', `${ROLES[role].name}${e.name}离任，支付补偿 ${fmtMoney(pay)}。`, 'info'); recompute(); }
   const TRAIN_LV = [{ name:'无专项培训', cost:0 }, { name:'岗前培训', cost:0.8 }, { name:'定期轮训', cost:2 }, { name:'技能鉴定与仿真培训', cost:4 }];
   function setTraining(lv){ S.trainLv = clamp(lv|0, 0, 3); recompute(); }
   function trLv(){ return S.trainLv || 0; }
@@ -1764,7 +1783,7 @@ const Game = (() => {
   }
   function startProject(key){ const rd = rdState(); const p = rdProjects().find(x => x.key === key); if (!p) return { ok:false, msg:'项目不可用' }; if (p.locked) return { ok:false, msg:p.locked };
     if (rd.cur && rd.cur !== key) { rd.prog = rd.prog || {}; rd.prog[rd.cur] = rd.pts; }
-    rd.cur = key; rd.pts = (rd.prog && rd.prog[key]) || 0; log('研发立项', `启动研发项目「${p.name}」，需要 ${p.pts} 研发点。`, 'info'); return { ok:true }; }
+    rd.cur = key; rd.pts = (rd.prog && rd.prog[key]) || 0; log('研发立项', `启动研发项目“${p.name}”，需要 ${p.pts} 研发点。`, 'info'); return { ok:true }; }
   function rdMonth(y, rev){
     const rd = rdState(); const spend = Math.max(0, rev) * [0, 0.01, 0.025, 0.05][rd.lv] + (rd.lv ? 10e4 * cpi(y) * rd.lv : 0);
     if (!rd.cur) return rd.lv ? spend * 0.3 : 0;   // 没有项目时仍有基础研究开支
@@ -1773,7 +1792,7 @@ const Game = (() => {
     const p = rdProjects().find(x => x.key === rd.cur);
     if (p && rd.pts >= p.pts) { rd.done[p.key] = ym(S.day).y; rd.cur = null; rd.pts = 0;
       if (p.kind === 'design') p.m.year = ym(S.day).y;   // 定型投产年份
-      log('研发成功', p.kind === 'loc' ? `${p.m.name} 实现国产化：免关税、不占进口额度、价格降低 20%。` : `自主车型「${p.m.name}」研制成功，可以在购车页采购！`, 'good');
+      log('研发成功', p.kind === 'loc' ? `${p.m.name} 实现国产化：免关税、不占进口额度、价格降低 20%。` : `自主车型“${p.m.name}”研制成功，可以在购车页采购！`, 'good');
       pendingPopups.push({ type:'rd', name:p.name, kind:p.kind, model:p.m.name }); addRep(2); }
     return spend;
   }
@@ -1804,9 +1823,9 @@ const Game = (() => {
       origin:'渝中', via:[], standby:'DF4B', target:'连续两个月各送达江津花椒 300 吨', short:'编组货车，连续两月送达',
       goodsPlan:{ 1:5, 6:24 }, goals:{ goods:300 } },
     { id:'orange', name:'奉节橙旅季', year:2023, month:1, district:'奉节', cash:3.6e8,
-      origin:'万州', via:['云阳'], standby:'HXN5', target:`脐橙送达 ${ORANGE_GOALS.goods} 吨，白帝城到访转化率至少 ${Math.round(ORANGE_GOALS.conversion * 100)}%，脐橙损耗率不高于 10%`, short:'脐橙损耗 ≤10%，到访 ≥55%', goals:ORANGE_GOALS },
+      origin:'万州', via:['云阳'], standby:'HXN5', target:`脐橙送达 ${ORANGE_GOALS.goods} 吨，白帝城到访转化率至少 ${Math.round(ORANGE_GOALS.conversion * 100)}%，脐橙损耗率不高于 10%`, short:'脐橙损耗 ≤ 10%，到访 ≥ 55%', goals:ORANGE_GOALS },
     { id:'summer', name:'仙女山暑运', year:2025, month:7, district:'武隆', cash:6e8,
-      origin:'南川', via:[], standby:'HXD1D', target:'仙女山单月到访转化率至少 60%，到访至少 550 人次', short:'加开客车并接驳，到访 550 人', goals:{ conversion:0.60, visits:550 } },
+      origin:'南川', via:[], standby:'HXD1D', target:'仙女山单月到访转化率至少 60%，到访至少 550 人次', short:'加开客车并接驳，到访 550 人次', goals:{ conversion:0.60, visits:550 } },
     { id:'slow', name:'车进大巴山', year:2000, month:1, district:'城口', cash:1.5e8,
       origin:'开州', via:[], standby:'DF4B', target:'连续 3 个月达到城口月运量门槛，并领取慢车补贴', short:'开公益慢车，城口稳定通车', goals:{ months:3, subsidy:1 } },
   ];
@@ -2011,7 +2030,7 @@ const Game = (() => {
       prog: () => Math.min(ownHSRLinked('沙坪坝', '永川'), scnRoll('fast', 1) / 50000) },
     { id:'tycoon', title:'巴渝铁路集团', year:1985, until:2015, cash:1.5e8,
       brief:'以成渝老线为起点，把公司经营成区域铁路集团。',
-      goal:'净资产达到 50 亿元',
+      goal:`净资产达到 ${fmtMoney(5e9)}`,
       prog: () => netWorth() / 5e9 },
   ];
   function scenario(){ return S && S.scn ? SCENARIOS.find(x => x.id === S.scn.id) : null; }
@@ -2077,7 +2096,7 @@ const Game = (() => {
     S.cash -= q.cost; S.month.build += q.cost;
     const d = cur || { ci, lv:0, cost:0, built:S.day }; if (!cur) S.depots.push(d);
     d.cost += q.cost; d.pend = { lv, done:S.day + q.months * 30 };
-    log('机务段开工', `${cities[ci].name}${DEPOT_LV[lv].name}开工，投资 ${fmtW(q.cost)}元，工期 ${q.months} 个月。`, 'info'); return { ok:true };
+    log('机务段开工', `${cities[ci].name}${DEPOT_LV[lv].name}开工，投资 ${fmtMoney(q.cost)}，工期 ${q.months} 个月。`, 'info'); return { ok:true };
   }
   function depotsMonth(y){ let up = 0;
     depotsOf().forEach(d => { if (d.lv) up += DEPOT_LV[d.lv].upkeep * 1e4 * cpi(y); });
@@ -2106,8 +2125,8 @@ const Game = (() => {
       train.ovhDone = S.day + days;
     }
     const { train,days } = q.entries[0];
-    const detail = count === 1 ? `${train.name} 进厂大修，费用 ${fmtW(q.total)}元，停运 ${days} 天${days < 30 ? '（就近机务段检修）' : ''}。` :
-      `${count} 列车进厂大修，合计支出 ${fmtW(q.total)}元。`;
+    const detail = count === 1 ? `${train.name} 进厂大修，费用 ${fmtMoney(q.total)}，停运 ${days} 天${days < 30 ? '（就近机务段检修）' : ''}。` :
+      `${count} 列车进厂大修，合计支出 ${fmtMoney(q.total)}。`;
     log('车辆大修', detail, 'info');
     recompute();
     return { ok:true, total:q.total, count, days };
@@ -2132,8 +2151,8 @@ const Game = (() => {
     if (!hit.length) return;
     addRep(-0.25 * Math.min(4, hit.length));
     const cost = hit.reduce((a, h) => a + h[1], 0);
-    log('机车故障', hit.length === 1 ? `${hit[0][0]} 途中故障，临修 1–2 周，费用 ${fmtW(cost)}元。车龄越久故障越多，可安排大修。`
-      : `本月 ${hit.length} 台车途中故障（${hit.slice(0,3).map(h => h[0]).join('、')}${hit.length>3?' 等':''}），临修费用合计 ${fmtW(cost)}元。`, 'warn');
+    log('机车故障', hit.length === 1 ? `${hit[0][0]} 途中故障，临修 1–2 周，费用 ${fmtMoney(cost)}。车龄越久故障越多，可安排大修。`
+      : `本月 ${hit.length} 台车途中故障（${hit.slice(0,3).map(h => h[0]).join('、')}${hit.length>3?' 等':''}），临修费用合计 ${fmtMoney(cost)}。`, 'warn');
   }
 
   // ---------- 运输合同 ----------
@@ -2168,7 +2187,7 @@ const Game = (() => {
         shipper: cities[pick.a].name + sh[Math.floor(Math.random() * sh.length)] });
     }
     S.offers = S.offers.filter(o => o.expire > S.day).concat(out).slice(-6);
-    if (out.length) log('运输合同', `收到 ${out.length} 份新的货主运输合同邀约，请在「合同」页查看。`, 'info');
+    if (out.length) log('运输合同', `收到 ${out.length} 份新的货主运输合同邀约，请在“合同”页查看。`, 'info');
   }
   function acceptContract(id){
     const i = S.offers.findIndex(o => o.id === id); if (i < 0) return { ok:false, msg:'邀约已失效' };
@@ -2177,7 +2196,7 @@ const Game = (() => {
     const o = S.offers.splice(i, 1)[0];
     Object.assign(o, { start:S.day, left:o.months, done:0, strikes:0, served:0, hist:[] });
     S.contracts.push(o);
-    log('签订合同', `与${o.shipper}签订合同：${cities[o.from].name}→${cities[o.from === o.a ? o.b : o.a].name} ${CARGO[o.g].name}每月 ${(o.tons/1e4).toFixed(1)} 万吨，为期 ${o.months} 个月。`, 'good');
+    log('签订合同', `与${o.shipper}签订合同：${cities[o.from].name}→${cities[o.from === o.a ? o.b : o.a].name} ${CARGO[o.g].name}每月 ${fmtTenThousands(o.tons)} 万吨，为期 ${o.months} 个月。`, 'good');
     recompute(); return { ok:true };
   }
   function declineContract(id){ S.offers = S.offers.filter(o => o.id !== id); }
@@ -2191,12 +2210,12 @@ const Game = (() => {
       o.left--; o.done++; o.hist.push(Math.round(ratio * 100)); o.served = ratio;
       if (ratio >= 0.8) { income += o.mBonus * Math.min(1, ratio) * (1 + 0.05 * exLv('gm')); addRep(0.08); }
       else if (!grace) { income -= o.penalty; o.strikes++; addRep(-1.2);
-        log('合同违约', `${o.shipper}合同本月只完成 ${Math.round(ratio*100)}%，支付违约金 ${fmtW(o.penalty)}元（第 ${o.strikes}/3 次）。`, 'bad'); }
+        log('合同违约', `${o.shipper}合同本月只完成 ${Math.round(ratio*100)}%，支付违约金 ${fmtMoney(o.penalty)}（第 ${o.strikes}/3 次）。`, 'bad'); }
       if (o.strikes >= 3) { S.contracts = S.contracts.filter(x => x !== o); addRep(-6, `${o.shipper}因多次违约解除合同`); return; }
       if (o.left <= 0) {
         S.contracts = S.contracts.filter(x => x !== o);
         const good = o.hist.filter(h => h >= 80).length / o.hist.length;
-        if (good >= 0.75) { income += o.fBonus; addRep(3, `${o.shipper}合同圆满完成，获得履约奖励 ${fmtW(o.fBonus)}元`); }
+        if (good >= 0.75) { income += o.fBonus; addRep(3, `${o.shipper}合同圆满完成，获得履约奖励 ${fmtMoney(o.fBonus)}`); }
         else log('合同到期', `${o.shipper}合同到期，履约率 ${Math.round(good*100)}%，未达到奖励标准。`, 'info');
       }
     });
@@ -2211,14 +2230,14 @@ const Game = (() => {
     amt = Math.min(amt, bondRoom()); if (amt < 1e6) return { ok:false, msg:'发债额度不足（上限为净资产的 30%）' };
     const b = { id:S.nid++, amt, rate:bondRate(), due:S.day + 5 * 365, y };
     S.bonds.push(b); S.cash += amt * 0.99; finAdd('bondIn', amt * 0.99);
-    log('发行企业债', `发行 5 年期企业债 ${fmtW(amt)}元，票面利率 ${(b.rate*100).toFixed(2)}%。`, 'info');
+    log('发行企业债', `发行 5 年期企业债 ${fmtMoney(amt)}，票面利率 ${(b.rate*100).toFixed(2)}%。`, 'info');
     return { ok:true, b };
   }
   function bondsMonth(){
     let interest = 0;
     S.bonds.slice().forEach(b => {
       interest += b.amt * b.rate / 12;
-      if (S.day >= b.due) { S.cash -= b.amt; finAdd('bondOut', b.amt); S.bonds = S.bonds.filter(x => x !== b); log('债券到期', `${b.y} 年发行的企业债到期，兑付本金 ${fmtW(b.amt)}元。`, 'info'); }
+      if (S.day >= b.due) { S.cash -= b.amt; finAdd('bondOut', b.amt); S.bonds = S.bonds.filter(x => x !== b); log('债券到期', `${b.y} 年发行的企业债到期，兑付本金 ${fmtMoney(b.amt)}。`, 'info'); }
     });
     return interest;
   }
@@ -2235,7 +2254,7 @@ const Game = (() => {
     const y = ym(S.day).y; const why = [];
     if (S.ipo) return { ok:false, why:['已经上市'] };
     if (y < 1993) why.push('1993 年起开放铁路企业上市');
-    if (netWorth() < 2e8) why.push('净资产需达到 2 亿元');
+    if (netWorth() < 2e8) why.push(`净资产需达到 ${fmtMoney(2e8)}`);
     const last3 = (S.reports || []).slice(-3);
     if (last3.length < 3 || last3.some(r => r.net <= 0)) why.push('需要连续 3 个年度盈利');
     if (S.rep < 40) why.push('商誉需不低于 40');
@@ -2247,7 +2266,7 @@ const Game = (() => {
     const pub = shares * 0.25, raise = pub * price * 0.97;
     S.ipo = { shares, pub, price, payoutLv:1, lastIssue:S.day, listed:S.day, ipoPrice:price, hist:[{ d:S.day, p:price }] };
     S.cash += raise; finAdd('equityIn', raise);
-    log('公司上市', `${S.company} 成功上市，发行 ${(pub/1e4).toFixed(0)} 万股，发行价 ${price.toFixed(2)} 元，募集资金 ${fmtW(raise)}元。`, 'good');
+    log('公司上市', `${S.company}成功上市，发行 ${(pub/1e4).toFixed(0)} 万股，发行价 ${fmtMoney(price, '元')}，募集资金 ${fmtMoney(raise)}。`, 'good');
     addRep(5); pendingPopups.push({ type:'ipo', price, raise });
     return { ok:true, raise };
   }
@@ -2263,14 +2282,14 @@ const Game = (() => {
     const q = secondaryQuote(); if (!q) return { ok:false, msg:'尚未上市' };
     if (q.wait > 0) return { ok:false, msg:`距上次发行不足 2 年（还需 ${Math.ceil(q.wait/30)} 个月）` };
     S.ipo.shares += q.n; S.ipo.pub += q.n; S.ipo.lastIssue = S.day; S.cash += q.raise; finAdd('equityIn', q.raise); S.ipo.price *= 0.96;
-    log('增发新股', `增发 ${(q.n/1e4).toFixed(0)} 万股，募集资金 ${fmtW(q.raise)}元。`, 'info'); return { ok:true };
+    log('增发新股', `增发 ${(q.n/1e4).toFixed(0)} 万股，募集资金 ${fmtMoney(q.raise)}。`, 'info'); return { ok:true };
   }
   function buyback(){
     if (!S.ipo) return { ok:false, msg:'尚未上市' };
     const n = Math.min(S.ipo.pub * 0.08, S.ipo.shares * 0.02); const cost = n * S.ipo.price * 1.02;
     if (n < 1e4) return { ok:false, msg:'流通股过少' }; if (S.cash < cost) return { ok:false, msg:'现金不足' };
     S.cash -= cost; finAdd('buyback', cost); S.ipo.shares -= n; S.ipo.pub -= n; S.ipo.price *= 1.02;
-    log('股份回购', `回购并注销 ${(n/1e4).toFixed(0)} 万股，耗资 ${fmtW(cost)}元。`, 'info'); return { ok:true, cost };
+    log('股份回购', `回购并注销 ${(n/1e4).toFixed(0)} 万股，耗资 ${fmtMoney(cost)}。`, 'info'); return { ok:true, cost };
   }
   function payDividend(profit){
     if (!S.ipo || profit <= 0) return 0;
@@ -2279,7 +2298,7 @@ const Game = (() => {
     const rv = S.rivals.reduce((a, r) => a + (r.stake || 0), 0); const outside = I.pub + (I.friendly || 0) + rv;
     const amt = per * outside;
     if (amt > 0) { S.cash -= amt; S.month.fin.div = (S.month.fin.div || 0) + amt; S.rivals.forEach(r => { if (r.stake) r.cash += per * r.stake; });
-      log('年度分红', `向外部股东（公众${I.friendly ? '、战略投资者' : ''}${rv ? '、同业' : ''}）派发现金红利 ${fmtW(amt)}元（分红率 ${ratio*100}%）。`, 'info'); }
+      log('年度分红', `向外部股东（公众${I.friendly ? '、战略投资者' : ''}${rv ? '、同业' : ''}）派发现金红利 ${fmtMoney(amt)}（分红率 ${ratio*100}%）。`, 'info'); }
     if (ratio === 0) addRep(-1); else if (ratio >= 0.4) addRep(1.5);
     return amt;
   }
@@ -2316,10 +2335,10 @@ const Game = (() => {
     S.tracks = S.tracks.filter(x => !x.dead);
     if (r.stake && S.ipo) { S.ipo.shares -= r.stake; r.stake = 0; } r.plan = null; (S.wars || []).forEach(w => { if (w.rid === rid && !w.ended) w.ended = S.day; });
     // 对方持有的干线经营权随兼并退回主管部门
-    (S.franch || []).forEach(f => { if (f.st === 'held' && f.holder === rid) { f.st = 'end'; f.end = S.day; log('经营权退回', `「${f.name}」随 ${def.name} 被兼并退回主管部门，将重新招标。`, 'info'); } });
+    (S.franch || []).forEach(f => { if (f.st === 'held' && f.holder === rid) { f.st = 'end'; f.end = S.day; log('经营权退回', `“${f.name}”随 ${def.name} 被兼并退回主管部门，将重新招标。`, 'info'); } });
     r.active = false; r.acquired = ym(S.day).y; r.cash = 0; r.value = 0; r.debt = 0;
     addRep(3);
-    log('收购同业', `${S.company} 以 ${fmtW(q.price)}元收购 ${def.name}，接收线路 ${q.km} km。`, 'good');
+    log('收购同业', `${S.company} 以 ${fmtMoney(q.price)}收购 ${def.name}，接收线路 ${q.km} km。`, 'good');
     pendingPopups.push({ type:'acq', name:def.name, km:q.km, price:q.price });
     recompute(); return { ok:true };
   }
@@ -2332,8 +2351,8 @@ const Game = (() => {
     { id:'cq-all', name:'全域通车', desc:'37 个区县全部达到稳定通车', test: () => districtStats().stable === districts.length },
     { id:'cq-growth', name:'区县共兴', desc:'37 个区县的产业和文旅发展都达到目标', test: () => districtStats().developed === districts.length },
     { id:'cq-mountain', name:'列车开进大巴山', desc:'城口达到稳定通车', test: s => (s.districts[500229]?.months || 0) >= 3 },
-    { id:'w10', name:'十亿身家', desc:'公司净资产达到 10 亿元', test: s => netWorth() >= 1e9 },
-    { id:'w100', name:'百亿集团', desc:'公司净资产达到 100 亿元', test: s => netWorth() >= 1e10 },
+    { id:'w10', name:'十亿身家', desc:`公司净资产达到 ${fmtMoney(1e9)}`, test: s => netWorth() >= 1e9 },
+    { id:'w100', name:'百亿集团', desc:`公司净资产达到 ${fmtMoney(1e10)}`, test: s => netWorth() >= 1e10 },
     { id:'hsr', name:'风驰电掣', desc:'拥有一条 350 km/h 的自有线路', test: s => s.tracks.some(t => t.owner==='P' && t.v >= 350 && t.status==='ok') },
     { id:'km1000', name:'千里铁道', desc:'自有线路超过 1000 km', test: s => s.tracks.filter(t => t.owner==='P' && t.status==='ok').reduce((a,t)=>a+edges[t.e].dist,0) >= 1000 },
     { id:'km5000', name:'万里长龙', desc:'自有线路超过 5000 km', test: s => s.tracks.filter(t => t.owner==='P' && t.status==='ok').reduce((a,t)=>a+edges[t.e].dist,0) >= 5000 },
@@ -2428,8 +2447,8 @@ const Game = (() => {
     const rids = new Set();
     st.routes.forEach((r, i) => { if (!r || !Array.isArray(r.stops) || r.stops.length < 2) { add(`线路 ${i+1} 站点不完整`); return; }
       rids.add(r.id);
-      if (r.stops.some(c => !Number.isInteger(c) || !cities[c])) { add(`线路「${r.name || i+1}」含无效车站`); return; }
-      for (let k = 0; k < r.stops.length - 1; k++) if (!edgeByPair[r.stops[k] + '-' + r.stops[k+1]]) { add(`线路「${r.name || i+1}」的 ${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 不相邻`); break; } });
+      if (r.stops.some(c => !Number.isInteger(c) || !cities[c])) { add(`线路“${r.name || i+1}”含无效车站`); return; }
+      for (let k = 0; k < r.stops.length - 1; k++) if (!edgeByPair[r.stops[k] + '-' + r.stops[k+1]]) { add(`线路“${r.name || i+1}”的 ${cities[r.stops[k]].name}—${cities[r.stops[k+1]].name} 不相邻`); break; } });
     st.trains.forEach((t, i) => { if (!t || !trainById[t.model]) { add(`第 ${i+1} 列车车型 ${t && t.model} 不存在`); return; }
       if (!['run','idle','delivery','overhaul','repair'].includes(t.status)) add(`${t.name || '列车'} 状态 ${t.status} 无效`);
       if (t.route !== null && t.route !== undefined && !rids.has(t.route)) add(`${t.name || '列车'} 分配的线路不存在`);
@@ -2567,11 +2586,11 @@ const Game = (() => {
   function diluteQuote(){ if (!S.ipo) return null; const I = S.ipo; const n = I.shares * 0.12; return { n, raise: n * I.price * 0.9, wait: Math.max(0, (S.diluteAt || -1e9) + 730 - S.day) }; }
   function defendDilute(){ const q = diluteQuote(); if (!q) return { ok:false, msg:'公司尚未上市' }; if (q.wait > 0) return { ok:false, msg:`两年内只能定向增发一次（还需 ${Math.ceil(q.wait/30)} 个月）` };
     const I = S.ipo; I.shares += q.n; I.friendly = (I.friendly || 0) + q.n; S.cash += q.raise; finAdd('equityIn', q.raise); I.price *= 0.94; S.diluteAt = S.day; addRep(-1);
-    log('定向增发', `向友好的战略投资者定向增发 ${(q.n/1e8).toFixed(2)} 亿股，募集 ${fmtW(q.raise)}元，同业持股比例被摊薄。`, 'info'); return { ok:true }; }
+    log('定向增发', `向友好的战略投资者定向增发 ${(q.n/1e8).toFixed(2)} 亿股，募集 ${fmtMoney(q.raise)}，同业持股比例被摊薄。`, 'info'); return { ok:true }; }
   function greenmailQuote(rid){ const r = S.rivals.find(x => x.id === rid); if (!S.ipo || !r || !r.stake) return null; return { n:r.stake, cost:r.stake * S.ipo.price * 1.3 }; }
   function defendGreenmail(rid){ const q = greenmailQuote(rid); if (!q) return { ok:false, msg:'对方没有持股' }; if (S.cash < q.cost) return { ok:false, msg:'现金不足' };
     const r = S.rivals.find(x => x.id === rid); S.cash -= q.cost; finAdd('buyback', q.cost); r.cash += q.cost; S.ipo.shares -= q.n; r.stake = 0; addRep(-2, '溢价回购同业持股，被市场批评为损害中小股东利益');
-    log('溢价回购', `以 ${fmtW(q.cost)}元溢价回购${rivalDef(rid).name}所持全部股份并注销。`, 'info'); return { ok:true }; }
+    log('溢价回购', `以 ${fmtMoney(q.cost)}溢价回购${rivalDef(rid).name}所持全部股份并注销。`, 'info'); return { ok:true }; }
   function rivalPlanMonth(r, def, y){
     if (!r.plan) return false;
     if (S.day < r.plan.at) return true;
@@ -2595,7 +2614,7 @@ const Game = (() => {
     relief: { name:'抢险救灾运输', unit:'万吨', rep:6, fail:5 },
   };
   const mk = (y, m) => y * 12 + m;
-  const mkStr = k => `${Math.floor((k-1)/12)}年${(k-1)%12+1}月`;
+  const mkStr = k => fmtDate({ y:Math.floor((k-1)/12), m:(k-1)%12+1 });
   // 任务进度按实际完成的运量计（src='plan' 时按运行计划估算，只用于下达目标和界面预计）
   function govMetric(g, src){
     if (src === 'plan') {
@@ -2612,7 +2631,7 @@ const Game = (() => {
     g.id = S.nid++; g.st = 'offer'; g.prog = 0; g.offered = S.day; g.expire = Math.min(S.day + 30, g.expire || 1e9);
     g.cash = Math.round(g.cash * cpi(y) / 1e4) * 1e4;
     S.gov.push(g);
-    log('政府任务 · ' + GOV[g.k].name, g.text + `（目标 ${(g.target/1e4).toFixed(1)}${GOV[g.k].unit}）`, 'policy');
+    log('政府任务 · ' + GOV[g.k].name, g.text + `（目标 ${fmtTenThousands(g.target)} ${GOV[g.k].unit}）`, 'policy');
     pendingPopups.push({ type:'gov', id:g.id });
   }
   function govMonth(){
@@ -2622,11 +2641,11 @@ const Game = (() => {
       if (g.st !== 'active') return;
       if (done >= g.from && done <= g.to) { g.lastM = govMetric(g); g.prog += g.lastM; }
       if (g.prog >= g.target) { g.st = 'done'; g.end = S.day; S.cash += g.cash; S.month.contract = (S.month.contract || 0) + g.cash;
-        addRep(GOV[g.k].rep, `圆满完成「${g.title}」，获得表彰`); log('任务完成 · ' + g.title, `完成量 ${(g.prog/1e4).toFixed(1)}${GOV[g.k].unit}，获得奖励 ${fmtW(g.cash)}元。`, 'good');
+        addRep(GOV[g.k].rep, `圆满完成“${g.title}”，获得表彰`); log('任务完成 · ' + g.title, `完成量 ${fmtTenThousands(g.prog)} ${GOV[g.k].unit}，获得奖励 ${fmtMoney(g.cash)}。`, 'good');
         pendingPopups.push({ type:'govEnd', id:g.id }); }
       else if (done >= g.to && g.prog >= g.target * 0.85) { g.st = 'part'; g.end = S.day; const c = Math.round(g.cash * 0.4 / 1e4) * 1e4; g.paid = c; S.cash += c; S.month.contract = (S.month.contract || 0) + c;
-        log('任务基本完成 · ' + g.title, `完成目标的 ${Math.round(g.prog / g.target * 100)}%，获得部分奖励 ${fmtW(c)}元，商誉不受影响。`, 'info'); pendingPopups.push({ type:'govEnd', id:g.id }); }
-      else if (done >= g.to) { g.st = 'fail'; g.end = S.day; addRep(-GOV[g.k].fail, `未能完成「${g.title}」`);
+        log('任务基本完成 · ' + g.title, `完成目标的 ${Math.round(g.prog / g.target * 100)}%，获得部分奖励 ${fmtMoney(c)}，商誉不受影响。`, 'info'); pendingPopups.push({ type:'govEnd', id:g.id }); }
+      else if (done >= g.to) { g.st = 'fail'; g.end = S.day; addRep(-GOV[g.k].fail, `未能完成“${g.title}”`);
         log('任务未完成 · ' + g.title, `只完成了目标的 ${Math.round(g.prog / g.target * 100)}%。`, 'bad'); pendingPopups.push({ type:'govEnd', id:g.id }); }
     });
     S.gov = S.gov.filter(g => g.st === 'offer' || g.st === 'active' || S.day - (g.end || 0) < 400);
@@ -2660,7 +2679,7 @@ const Game = (() => {
     govOffer({ k:'relief', city, from:k, to:k + 1, target, cash:target * 25, expire:S.day + 20,
       title:`${cities[city].name}抢险救灾运输`, text:`${why}当地急需抢险物资和生活物资，请求本公司在本月和下月加大进出${cities[city].name}的货运量。` }, y);
   }
-  function govAccept(id){ const g = (S.gov || []).find(x => x.id === id); if (!g || g.st !== 'offer') return false; if (S.day > g.expire) { g.st = 'lapsed'; g.end = S.day; return false; } g.st = 'active'; log('接受任务', `已接受「${g.title}」，执行期 ${mkStr(g.from)}–${mkStr(g.to)}。`, 'info'); return true; }
+  function govAccept(id){ const g = (S.gov || []).find(x => x.id === id); if (!g || g.st !== 'offer') return false; if (S.day > g.expire) { g.st = 'lapsed'; g.end = S.day; return false; } g.st = 'active'; log('接受任务', `已接受“${g.title}”，执行期 ${mkStr(g.from)}–${mkStr(g.to)}。`, 'info'); return true; }
   function govDecline(id){ const g = (S.gov || []).find(x => x.id === id); if (!g || g.st !== 'offer') return false; g.st = 'lapsed'; g.end = S.day; if (g.k === 'relief') addRep(-1); return true; }
   function govProgressNow(g){ const t = ym(S.day), k = mk(t.y, t.m); return g.prog + (g.st === 'active' && k >= g.from && k <= g.to ? govMetric(g) : 0); }
   function govForecast(g){ const t = ym(S.day), k = mk(t.y, t.m); return g.st === 'active' && k >= g.from && k <= g.to ? govMetric(g, 'plan') : 0; }
@@ -2672,13 +2691,13 @@ const Game = (() => {
     const why = []; if (y < sp.from) why.push(`${sp.from} 年起开放社会资本参与`);
     const st = S.supers[id]; if (st) why.push(st.st === 'done' ? '已建成' : '正在建设');
     const cost = sp.cost * cpi(y) / cpi(2005); const first = cost * 0.15;
-    if (!st && S.cash < first) why.push(`首期资本金需要 ${fmtW(first)}元`);
+    if (!st && S.cash < first) why.push(`首期资本金需要 ${fmtMoney(first)}`);
     return { sp, cost, first, monthly:(cost - first) / sp.months, months:sp.months, why, ok:!why.length, km:edges[sp.e].dist }; }
   function startSuper(id){ ensureT6(); const q = superQuote(id); if (!q) return { ok:false, msg:'找不到项目' }; if (!q.ok) return { ok:false, msg:q.why[0] };
     const sp = q.sp; S.cash -= q.first; S.month.build += q.first;
     const tr = { id:S.nid++, e:sp.e, owner:'P', v:sp.v, elec:true, status:'build', done:S.day + sp.months * 30, cost:q.first, built:S.day, sup:sp.id };
     S.tracks.push(tr); S.supers[id] = { st:'build', start:S.day, cost:q.cost, paid:q.first, monthly:q.monthly, tr:tr.id, late:0 };
-    log('超级工程开工 · ' + sp.name, `${sp.name}（${q.km} km）正式开工，总投资约 ${fmtW(q.cost)}元，计划工期 ${Math.round(sp.months/12)} 年。首期资本金 ${fmtW(q.first)}元已到位，其余按月拨付。`, 'good');
+    log('超级工程开工 · ' + sp.name, `${sp.name}（${q.km} km）正式开工，总投资约 ${fmtMoney(q.cost)}，计划工期 ${Math.round(sp.months/12)} 年。首期资本金 ${fmtMoney(q.first)}已到位，其余按月拨付。`, 'good');
     addRep(3, `${sp.name}开工`); return { ok:true }; }
   function superPaid(id){ const st = S.supers && S.supers[id]; return !!st && st.paid >= st.cost * 0.999; }
   function supersMonth(y){ ensureT6();
@@ -2687,11 +2706,11 @@ const Game = (() => {
       // 先拨付本月工程款，再判断是否具备通车条件（工期届满 + 资金付足 + 线路完整）
       const left = st.cost - st.paid; const pay = Math.min(left, st.monthly);
       if (pay > 0) {
-        if (S.cash < pay) { tr.done += 30; st.late++; if (st.late % 6 === 1) log('工程资金不足 · ' + sp.name, `本月工程款 ${fmtW(pay)}元未能拨付，工期顺延一个月。`, 'bad'); }
+        if (S.cash < pay) { tr.done += 30; st.late++; if (st.late % 6 === 1) log('工程资金不足 · ' + sp.name, `本月工程款 ${fmtMoney(pay)}未能拨付，工期顺延一个月。`, 'bad'); }
         else { S.cash -= pay; st.paid += pay; S.month.build += pay; tr.cost = st.paid; tr.built = S.day; }
       }
       if (tr.status === 'ok' || (tr.status === 'build' && S.day >= tr.done && superPaid(sp.id))) { tr.status = 'ok'; st.st = 'done'; st.end = S.day; addRep(8, `${sp.name}建成通车`); S.prestige = (S.prestige || 0) + 1;
-        log('超级工程竣工 · ' + sp.name, `${sp.name}全线贯通，${cities[edges[sp.e].a].name}—${cities[edges[sp.e].b].name} 正式通车。累计投资 ${fmtW(st.paid)}元。`, 'good'); pendingPopups.push({ type:'superDone', id:sp.id }); }
+        log('超级工程竣工 · ' + sp.name, `${sp.name}全线贯通，${cities[edges[sp.e].a].name}—${cities[edges[sp.e].b].name} 正式通车。累计投资 ${fmtMoney(st.paid)}。`, 'good'); pendingPopups.push({ type:'superDone', id:sp.id }); }
     }); }
   // —— 干线经营权招标 ——
   const FRANCHISE = [
@@ -2727,34 +2746,34 @@ const Game = (() => {
     const reserve = Math.round(km * 4.5e4 * cpi(y) / 1e5) * 1e5;
     const f = { id:pick.f.id, name:pick.f.name, a:cityIdx[pick.f.a], b:cityIdx[pick.f.b], path:pick.path, set, edges:eds, km, reserve, st:'bid', close:S.day + 75, bid:0, uid:S.nid++, minTrips:Math.round(Math.min(240, km / 8)) };
     S.franch.push(f);
-    log('干线招标 · ' + f.name, `铁路主管部门公开招标 ${cities[f.a].name}—${cities[f.b].name}（${km} km）国铁干线的客运经营权，中标者取得该干线 ${FR_YEARS} 年的客运优先经营权（沿线客源份额 +25%、过轨费减半，其他公司仍可开行但客源被分流）。年度经营权费底价 ${fmtW(reserve)}元，投标需冻结 20% 保证金，75 天后开标。`, 'policy');
+    log('干线招标 · ' + f.name, `铁路主管部门公开招标 ${cities[f.a].name}—${cities[f.b].name}（${km} km）国铁干线的客运经营权，中标者取得该干线 ${FR_YEARS} 年的客运优先经营权（沿线客源份额 +25%、过轨费减半，其他公司仍可开行但客源被分流）。年度经营权费底价 ${fmtMoney(reserve)}，投标需冻结 20% 保证金，75 天后开标。`, 'policy');
     pendingPopups.push({ type:'franch', uid:f.uid }); }
   function frBid(uid, mul){ const f = (S.franch || []).find(x => x.uid === uid); if (!f || f.st !== 'bid' || S.day >= f.close) return { ok:false, msg:'招标已截止' };
     const refund = () => { if (f.dep) { S.cash += f.dep; S.month.fin.depOut = (S.month.fin.depOut || 0) - f.dep; f.dep = 0; } };
     if (mul <= 0) { refund(); f.bid = 0; return { ok:true }; } const fee = f.reserve * mul, dep = fee * 0.2;
-    if (S.cash + (f.dep || 0) < dep) return { ok:false, msg:`投标保证金（年费的 20%）需要 ${fmtW(dep)}元` };
+    if (S.cash + (f.dep || 0) < dep) return { ok:false, msg:`投标保证金（年费的 20%）需要 ${fmtMoney(dep)}` };
     refund(); S.cash -= dep; f.dep = dep; S.month.fin.depOut = (S.month.fin.depOut || 0) + dep;
-    f.bid = fee; log('投标', `已就「${f.name}」报价每年 ${fmtW(fee)}元，冻结保证金 ${fmtW(dep)}元（开标后退还）。`, 'info'); return { ok:true }; }
+    f.bid = fee; log('投标', `已就“${f.name}”报价每年 ${fmtMoney(fee)}，冻结保证金 ${fmtMoney(dep)}（开标后退还）。`, 'info'); return { ok:true }; }
   function franchMonth(y){ ensureT6();
     S.franch.forEach(f => {
       if (f.st === 'bid' && S.day >= f.close) {
         const bids = []; if (f.bid) bids.push({ who:'P', v:f.bid * (1 + (S.rep - 50) / 400) });
         S.rivals.forEach(r => { if (!r.active || r.acquired) return; if (Math.random() < 0.6) bids.push({ who:r.id, v:f.reserve * (1 + Math.random() * 0.55) * (0.9 + Math.min(0.3, Math.max(0, r.cash) / 5e9)) }); });
         if (Math.random() < 0.5) bids.push({ who:'SC', v:f.reserve * (1.05 + Math.random() * 0.4) });
-        if (!bids.length) { if (f.dep) { S.cash += f.dep; f.dep = 0; } f.st = 'void'; f.end = S.day; log('招标流标', `「${f.name}」无人投标，本次招标流标。`, 'info'); return; }
+        if (!bids.length) { if (f.dep) { S.cash += f.dep; f.dep = 0; } f.st = 'void'; f.end = S.day; log('招标流标', `“${f.name}”无人投标，本次招标流标。`, 'info'); return; }
         if (f.dep) { S.cash += f.dep; S.month.fin.depOut = (S.month.fin.depOut || 0) - f.dep; f.dep = 0; }   // 开标后退还保证金
         bids.sort((a, b) => b.v - a.v); const w = bids[0];
         f.st = 'held'; f.holder = w.who; f.from = S.day; f.until = S.day + FR_YEARS * 365; f.fee = w.who === 'P' ? f.bid : f.reserve * (1 + Math.random() * 0.4); f.strikes = 0;
-        if (w.who === 'P') { addRep(2); log('中标 · ' + f.name, `本公司以每年 ${fmtW(f.fee)}元中标，${FR_YEARS} 年内取得 ${cities[f.a].name}—${cities[f.b].name} 干线客运优先经营权：沿线站对客源份额 +25%，该干线国铁区段过轨费减半。每月需有不少于 ${f.minTrips} 趟旅客列车实际驶过该干线并在干线上停靠至少两站，连续或累计 3 个月不达标将被收回。`, 'good'); pendingPopups.push({ type:'franchWin', uid:f.uid }); }
+        if (w.who === 'P') { addRep(2); log('中标 · ' + f.name, `本公司以每年 ${fmtMoney(f.fee)}中标，${FR_YEARS} 年内取得 ${cities[f.a].name}—${cities[f.b].name} 干线客运优先经营权：沿线站对客源份额 +25%，该干线国铁区段过轨费减半。每月需有不少于 ${f.minTrips} 趟旅客列车实际驶过该干线并在干线上停靠至少两站，连续或累计 3 个月不达标将被收回。`, 'good'); pendingPopups.push({ type:'franchWin', uid:f.uid }); }
         else { const rv = w.who === 'SC' ? { name:'地方国资联合体' } : RIVALS.find(x => x.id === w.who); log('开标结果 · ' + f.name, `${rv.name} 中标，${FR_YEARS} 年内取得该干线客运优先经营权。你仍可开行，但沿线车站之间的旅客列车客源会被分流约 20%。`, f.bid ? 'bad' : 'rival'); if (f.bid) pendingPopups.push({ type:'franchLose', uid:f.uid, name:rv.name }); }
         recompute(); return; }
       if (f.st !== 'held') return;
-      if (S.day >= f.until) { f.st = 'end'; f.end = S.day; log('经营权到期', `「${f.name}」${FR_YEARS} 年经营期届满。`, 'info'); recompute(); return; }
+      if (S.day >= f.until) { f.st = 'end'; f.end = S.day; log('经营权到期', `“${f.name}”${FR_YEARS} 年经营期届满。`, 'info'); recompute(); return; }
       if (f.holder !== 'P') return;
       const fee = f.fee / 12; S.cash -= fee; S.month.frFee = (S.month.frFee || 0) + fee;   // 经营权年费单列，不混入过轨费
       if (S.day - f.from > 180) { const n = frTrips(f); f.lastTrips = n;
-        if (n < f.minTrips) { f.strikes++; log('经营权考核', `「${f.name}」本月只开行 ${Math.round(n)} 趟，低于承诺的 ${f.minTrips} 趟（第 ${f.strikes}/3 次）。`, 'bad');
-          if (f.strikes >= 3) { f.st = 'revoked'; f.end = S.day; addRep(-6, `未履行「${f.name}」开行承诺，经营权被收回`); recompute(); } } }
+        if (n < f.minTrips) { f.strikes++; log('经营权考核', `“${f.name}”本月只开行 ${Math.round(n)} 趟，低于承诺的 ${f.minTrips} 趟（第 ${f.strikes}/3 次）。`, 'bad');
+          if (f.strikes >= 3) { f.st = 'revoked'; f.end = S.day; addRep(-6, `未履行“${f.name}”开行承诺，经营权被收回`); recompute(); } } }
     });
     S.franch = S.franch.filter(f => f.st === 'bid' || f.st === 'held' || S.day - (f.end || 0) < 720);
     const t = ym(S.day); if (y >= 1998 && (t.m === 4 || t.m === 10) && !S.franch.some(f => f.st === 'bid') && Math.random() < 0.7) frOffer(y);
@@ -2849,7 +2868,7 @@ const Game = (() => {
     districts, districtStats, districtTrackStatus, signDistrictSupply, buyShuttle, shuttleQuote, tourismForecast, districtPeakMonths, seasonalBooking, buyTourPass, tourPassQuote, slowBudgetStatus,
     cities, edges, edgeByPair, adj, trainById, policyById, ACH, FREE_END, FREE_TITLE, TRACK_CLASSES, edgeLock, lockText, BASE_EDGES,
     get S(){ return S; }, carById, isUnit, consistStats, trailLimit, maxCars, carAvailable, carPrice, defaultConsist, setConsist, comfortMul, get econ(){ return econ; }, get pairInfo(){ return pairInfo; }, get stateTime(){ return stateTime; },
-    newGame, tick, recompute, ym, dateOf, localDate, cpi, rate, popOf, freightOf, fmtW, clsOfV, feeRate, stateFeeBase,
+    newGame, tick, recompute, ym, dateOf, fmtDate, fmtTenThousands, localDate, cpi, rate, popOf, freightOf, fmtMoney, clsOfV, feeRate, stateFeeBase,
     buildQuote, buildTrack, buildTrackBlock, upgradeQuote, upgradeTrack, canBuildClass, isHighSpeed, trainPrice, available, buyTrain, buyTrains, quoteTrainOrder, TRAIN_ORDER_LIMIT, sellTrain, sellTrains, quoteTrainSale, assignTrain,
     createRoute, deleteRoute, routeAllowed, isTown, stationLv, stopFlags, stationQuote, buildStation, findPath, groups, groupQuote, buildGroup, toggleSkip, planTrain, netWorth, assets, creditLimit, borrow, repay, trainValue,
     paxDemand, freightDemand, captureShare, cargoSD, cargoCaps, get MF(){ return MF; }, get blocked(){ return blocked; }, activeEvents, events, popups: () => { const p = pendingPopups; pendingPopups = []; return S?.quick ? p.filter(x => ['quickDone','over'].includes(x.type)) : p; },

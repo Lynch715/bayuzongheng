@@ -157,7 +157,7 @@ const HexMap = (() => {
   }));
 
   // ---------- 走廊寻路 ----------
-  // 代价 = 步长 × 地形系数，跨江加桥梁代价；既有线路更偏好沿河谷。
+  // 代价 = 步长 × 地形难度，跨江加桥梁代价；既有线路更偏好沿河谷。
   const stepKm = FLAT_KM;
   function stepCost(c, n, opt){
     let k = n.hard; if (opt.valley) k = k ** 1.35;
@@ -214,7 +214,7 @@ const HexMap = (() => {
   const hexPath = (g, px, py, rad) => { g.beginPath(); for (let i = 0; i < 6; i++){ const a = Math.PI / 180 * (60 * i - 30); const x = px + rad * Math.cos(a), y = py + rad * Math.sin(a); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); };
   function shade(hex, k){ const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, Math.round(v * k)));
     return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
-  // 在任意画布上按「世界→像素」映射绘制：X(x)=x*s+ox，Y(y)=y*s+oy
+  // 在任意画布上按“世界→像素”映射绘制：X(x)=x*s+ox，Y(y)=y*s+oy
   function paint(g, s, ox, oy, view){
     const rad = R * s, X = x => x * s + ox, Y = y => y * s + oy;
     const vis = c => !view || (X(c.x) > view[0] - rad && X(c.x) < view[2] + rad && Y(c.y) > view[1] - rad && Y(c.y) < view[3] + rad);
